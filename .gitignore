@@ -1,0 +1,4 @@
+.terraform/
+*.tfstate*
+.vagrant/
+secrets.auto.tfvars
