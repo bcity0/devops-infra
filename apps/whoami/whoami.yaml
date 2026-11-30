@@ -54,7 +54,7 @@ spec:
     - name: lab-gateway
       namespace: gateway
       sectionName: https
-  hostnames: ["whoami.lab.portfoliomezzomo.com"]
+  hostnames: ["whoami.${CLUSTER_DOMAIN}"]
   rules:
     - backendRefs:
         - name: whoami

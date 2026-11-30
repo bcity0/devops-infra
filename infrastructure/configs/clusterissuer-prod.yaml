@@ -1,13 +1,13 @@
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
-  name: letsencrypt-staging
+  name: letsencrypt-prod
 spec:
   acme:
-    server: https://acme-staging-v02.api.letsencrypt.org/directory
-    email: bernardocity0@gmail.com
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ${ACME_EMAIL}
     privateKeySecretRef:
-      name: letsencrypt-staging-account-key
+      name: letsencrypt-prod-account-key
     solvers:
       - dns01:
           cloudflare:
@@ -15,4 +15,4 @@ spec:
               name: cloudflare-api-token
               key: api-token
         selector:
-          dnsZones: ["portfoliomezzomo.com"]
+          dnsZones: ["${DNS_ZONE}"]

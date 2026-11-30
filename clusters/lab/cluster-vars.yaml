@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-vars
+  namespace: flux-system
+data:
+  CLUSTER_DOMAIN: lab.portfoliomezzomo.com
+  DNS_ZONE: portfoliomezzomo.com
+  ACME_EMAIL: bernardocity0@gmail.com
