@@ -2,3 +2,5 @@
 *.tfstate*
 .vagrant/
 secrets.auto.tfvars
+kubeconfig
+*.retry

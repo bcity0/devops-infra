@@ -1,0 +1,36 @@
+- name: Garante que o token foi informado
+  ansible.builtin.assert:
+    that: k3s_token | length > 0
+    fail_msg: "Defina K3S_TOKEN (ex.: export K3S_TOKEN=$(openssl rand -hex 24))"
+
+- name: Descobre a interface que tem o IP do nó
+  ansible.builtin.set_fact:
+    k3s_iface: >-
+      {{ ansible_facts.interfaces
+         | map('extract', ansible_facts)
+         | selectattr('ipv4', 'defined')
+         | selectattr('ipv4.address', 'equalto', k3s_node_ip)
+         | map(attribute='device') | first }}
+
+- name: Baixa o instalador do k3s
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /usr/local/bin/k3s-install.sh
+    mode: "0755"
+
+- name: Instala o k3s (server)
+  ansible.builtin.command:
+    cmd: /usr/local/bin/k3s-install.sh
+    creates: /etc/systemd/system/k3s.service
+  environment:
+    K3S_TOKEN: "{{ k3s_token }}"
+    INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_EXEC: >-
+      server
+      {{ '--cluster-init' if k3s_cluster_init else '--server https://' ~ k3s_api_ip ~ ':6443' }}
+      --node-ip {{ k3s_node_ip }}
+      --advertise-address {{ k3s_node_ip }}
+      --flannel-iface {{ k3s_iface }}
+      --tls-san {{ k3s_api_ip }}
+  no_log: true

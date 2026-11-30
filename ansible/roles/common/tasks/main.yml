@@ -1,0 +1,31 @@
+- name: Pacotes base
+  ansible.builtin.apt:
+    name: [curl, ca-certificates, jq, unattended-upgrades]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 120
+
+- name: Desativa swap agora
+  ansible.builtin.command: swapoff -a
+  when: ansible_facts.swaptotal_mb | int > 0
+
+- name: Remove swap do fstab
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Endurece o SSH
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    mode: "0644"
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+  notify: Restart ssh
+
+- name: Valida a configuração do sshd
+  ansible.builtin.command: sshd -t
+  changed_when: false

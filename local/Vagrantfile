@@ -1,0 +1,30 @@
+NODES = {
+  "k3s-1" => "192.168.56.11",
+  "k3s-2" => "192.168.56.12",
+  "k3s-3" => "192.168.56.13",
+}
+
+Vagrant.configure("2") do |config|
+  config.vm.box = "bento/ubuntu-24.04"
+  config.vm.box_check_update = false
+  config.vm.boot_timeout = 900
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  pubkey = File.read(File.join(__dir__, "lab_key.pub")).strip
+
+  NODES.each do |name, ip|
+    config.vm.define name do |node|
+      node.vm.hostname = name
+      node.vm.network "private_network", ip: ip
+      node.vm.provider "virtualbox" do |vb|
+        vb.name   = name
+        vb.cpus   = 2
+        vb.memory = 4096
+        vb.gui = false
+      end
+      node.vm.provision "shell", inline: <<-SHELL
+        echo '#{pubkey}' >> /home/vagrant/.ssh/authorized_keys
+      SHELL
+    end
+  end
+end

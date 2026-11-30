@@ -1,0 +1,5 @@
+k3s_channel: stable      # depois fixar uma versão em k3s_version
+k3s_version: ""
+k3s_node_ip: "{{ ansible_host }}"
+k3s_api_ip: "{{ hostvars[groups['k3s_servers'][0]].k3s_node_ip }}"
+k3s_token: "{{ lookup('env', 'K3S_TOKEN') }}"

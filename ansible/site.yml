@@ -1,0 +1,48 @@
+- name: Base em todos os nós
+  hosts: k3s_servers
+  become: true
+  roles: [common]
+
+- name: Primeiro server (cluster-init)
+  hosts: k3s_servers[0]
+  become: true
+  vars:
+    k3s_cluster_init: true
+  roles: [k3s]
+
+- name: Demais servers (join, um por vez)
+  hosts: k3s_servers[1:]
+  become: true
+  serial: 1
+  vars:
+    k3s_cluster_init: false
+  roles: [k3s]
+
+- name: Valida o cluster e baixa o kubeconfig
+  hosts: k3s_servers[0]
+  become: true
+  tasks:
+    - name: Aguarda todos os nós Ready
+      ansible.builtin.command: k3s kubectl get nodes --no-headers
+      register: nodes
+      until: >-
+        (nodes.stdout_lines | length) == (groups['k3s_servers'] | length)
+        and (nodes.stdout_lines | select('search', ' Ready') | list | length) == (groups['k3s_servers'] | length)
+      retries: 30
+      delay: 10
+      changed_when: false
+
+    - name: Lê o kubeconfig do servidor
+      ansible.builtin.slurp:
+        src: /etc/rancher/k3s/k3s.yaml
+      register: kubeconfig_raw
+      no_log: true
+
+    - name: Grava o kubeconfig apontando para o IP do cluster
+      ansible.builtin.copy:
+        content: "{{ kubeconfig_raw.content | b64decode | replace('https://127.0.0.1:6443', 'https://' ~ k3s_api_ip ~ ':6443') }}"
+        dest: "{{ playbook_dir }}/../kubeconfig"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      no_log: true
