@@ -43,7 +43,7 @@ spec:
       containers:
         - name: whoami
           # a tag e trocada pelo pipeline da aplicacao (app-ci); nunca usar :latest (politica do Kyverno)
-          image: ghcr.io/bcity0/devops-infra/demo-app:sha-0000000
+          image: ghcr.io/bcity0/devops-infra/demo-app:sha-22f92f3
           ports:
             - name: http
               containerPort: 8080
