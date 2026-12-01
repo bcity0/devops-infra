@@ -73,6 +73,12 @@ spec:
       resources:
         requests: { cpu: 50m, memory: 128Mi }
         limits: { memory: 384Mi }
+      additionalDataSources:
+        - name: Loki
+          type: loki
+          uid: loki
+          access: proxy
+          url: http://loki.monitoring.svc.cluster.local:3100
     prometheusOperator:
       resources:
         requests: { cpu: 20m, memory: 64Mi }
