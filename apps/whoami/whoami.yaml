@@ -2,20 +2,38 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: demo
+  labels:
+    # Pod Security Admission: o namespace so aceita pods "restricted" (nao-root, sem privilegios)
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: whoami
   namespace: demo
+  labels: { app: whoami }
 spec:
-  replicas: 3
+  # sem 'replicas': quem controla e o HPA (minimo 3), para o Flux nao brigar com ele
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0   # nunca derruba uma replica antes da nova ficar pronta
+      maxSurge: 1
   selector:
     matchLabels: { app: whoami }
   template:
     metadata:
       labels: { app: whoami }
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      # uma replica por no (e, aqui, por zona); se um no cair, as outras continuam
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -24,13 +42,34 @@ spec:
             matchLabels: { app: whoami }
       containers:
         - name: whoami
-          image: traefik/whoami:v1.12.0   # fixada para não violar a política do kyverno
+          # a tag e trocada pelo pipeline da aplicacao (app-ci); nunca usar :latest (politica do Kyverno)
+          image: ghcr.io/bcity0/devops-infra/demo-app:sha-0000000
           ports:
-            - containerPort: 80
+            - name: http
+              containerPort: 8080
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            # endpoints /status e /burn (so para demonstracao): ligue ao vivo com
+            #   kubectl -n demo set env deploy/whoami ENABLE_DEBUG=true
+            # o Flux desfaz na proxima reconciliacao
+            - name: ENABLE_DEBUG
+              value: "false"
           readinessProbe:
-            httpGet: { path: /, port: 80 }
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
           resources:
-            requests: { cpu: 10m, memory: 16Mi }
+            requests: { cpu: 50m, memory: 32Mi }
             limits: { memory: 64Mi }
 ---
 apiVersion: v1
@@ -38,11 +77,13 @@ kind: Service
 metadata:
   name: whoami
   namespace: demo
+  labels: { app: whoami }
 spec:
   selector: { app: whoami }
   ports:
-    - port: 80
-      targetPort: 80
+    - name: http
+      port: 80
+      targetPort: http
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -59,3 +100,36 @@ spec:
     - backendRefs:
         - name: whoami
           port: 80
+---
+# Escalabilidade: entre 3 e 6 replicas conforme a CPU
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: whoami
+  namespace: demo
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: whoami
+  minReplicas: 3
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120
+---
+# Durante manutencao dos nos, mantem pelo menos 2 replicas no ar
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: whoami
+  namespace: demo
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: { app: whoami }

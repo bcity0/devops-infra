@@ -1,0 +1,95 @@
+name: app-ci
+
+# Pipeline da APLICACAO (separado do pipeline do ambiente).
+# CI: testa, builda, varre vulnerabilidades e publica a imagem no GHCR.
+# CD (GitOps): so altera a tag no manifesto; quem aplica no cluster e o Flux.
+on:
+  pull_request:
+    paths: ["app/**", ".github/workflows/app-ci.yml"]
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/app-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}/demo-app
+  MANIFEST: apps/whoami/whoami.yaml
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: app/go.mod
+      - run: gofmt -l . | tee /dev/stderr | (! grep .)
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # commit da nova tag no manifesto
+      packages: write # publicar no GHCR
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: tag da imagem
+        run: echo "TAG=sha-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: build (local, ainda sem publicar)
+        uses: docker/build-push-action@v6
+        with:
+          context: app
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          build-args: VERSION=${{ env.TAG }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: varredura de vulnerabilidades (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ env.TAG }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: login no GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: publica a imagem
+        if: github.event_name != 'pull_request'
+        run: docker push "$IMAGE:$TAG"
+
+      - name: atualiza a tag no manifesto (GitOps)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          grep -qE "image: ${IMAGE}:" "$MANIFEST" || { echo "::error::$MANIFEST ainda nao usa $IMAGE (troque a linha image: uma vez, a mao)"; exit 1; }
+          sed -i -E "s#(image: ${IMAGE}):.*#\1:${TAG}#" "$MANIFEST"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$MANIFEST"
+          git diff --cached --quiet && { echo "nada a alterar"; exit 0; }
+          git commit -m "ci: deploy demo-app ${TAG}"
+          git pull --rebase origin main
+          git push origin HEAD:main

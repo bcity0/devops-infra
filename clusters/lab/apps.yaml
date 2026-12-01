@@ -6,6 +6,7 @@ metadata:
 spec:
   dependsOn:
     - name: infra-configs
+    - name: monitoring
   interval: 10m
   retryInterval: 1m
   sourceRef:

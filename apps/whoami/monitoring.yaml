@@ -1,0 +1,39 @@
+# Coleta do /metrics da aplicacao pelo Prometheus + alertas
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: whoami
+  namespace: demo
+  labels:
+    release: kube-prometheus-stack   # deve casar com o serviceMonitorSelector do Prometheus
+spec:
+  selector:
+    matchLabels: { app: whoami }
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: whoami
+  namespace: demo
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: whoami
+      rules:
+        - alert: WhoamiHighErrorRate
+          expr: sum(rate(demo_http_requests_total{code=~"5.."}[5m])) / sum(rate(demo_http_requests_total[5m])) > 0.05
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "Mais de 5% das requisicoes do whoami estao retornando 5xx"
+        - alert: WhoamiReplicasLow
+          expr: kube_deployment_status_replicas_available{namespace="demo",deployment="whoami"} < 2
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: "Menos de 2 replicas do whoami disponiveis"
