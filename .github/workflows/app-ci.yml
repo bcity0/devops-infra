@@ -21,6 +21,7 @@ concurrency:
 env:
   IMAGE: ghcr.io/${{ github.repository }}/demo-app
   MANIFEST: apps/whoami/whoami.yaml
+  TRIVY_IMAGE: aquasec/trivy:0.69.3
 
 jobs:
   test:
@@ -61,13 +62,17 @@ jobs:
           build-args: VERSION=${{ env.TAG }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
+      # Sem action de terceiros: roda o Trivy em container, com versao FIXA e anterior ao
+      # incidente de supply chain de marco/2026 (GHSA-69fq-xp46-6x23; seguras: 0.69.2 e 0.69.3).
       - name: varredura de vulnerabilidades (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: ${{ env.IMAGE }}:${{ env.TAG }}
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "1"
+        run: |
+          mkdir -p "$HOME/.cache/trivy"
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            "$TRIVY_IMAGE" image \
+            --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress \
+            "$IMAGE:$TAG"
 
       - name: login no GHCR
         if: github.event_name != 'pull_request'
