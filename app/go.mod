@@ -1,3 +1,3 @@
 module github.com/bcity0/devops-infra/app
 
-go 1.24
+go 1.26
