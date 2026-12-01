@@ -1,0 +1,67 @@
+name: infra-gcp
+
+# Pipeline do AMBIENTE (infraestrutura). O pipeline da aplicacao e separado.
+on:
+  pull_request:
+    paths: ["terraform/**", ".github/workflows/infra-gcp.yml"]
+  push:
+    branches: [main]
+    paths: ["terraform/**", ".github/workflows/infra-gcp.yml"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "O que fazer"
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+
+permissions:
+  contents: read
+  id-token: write # necessario para o OIDC (Workload Identity Federation)
+
+concurrency:
+  group: infra-gcp
+  cancel-in-progress: false # nunca cancelar um apply no meio
+
+defaults:
+  run:
+    working-directory: terraform/envs/gcp
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    # 'gcp' permite exigir aprovacao manual (Settings > Environments) antes de apply/destroy
+    environment: ${{ (github.event_name == 'push' || inputs.action == 'apply' || inputs.action == 'destroy') && 'gcp' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SA }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: fmt
+        run: terraform fmt -check -recursive
+
+      - name: init
+        run: terraform init -input=false
+
+      - name: validate
+        run: terraform validate
+
+      - name: plan
+        if: inputs.action != 'destroy'
+        run: terraform plan -input=false -lock-timeout=60s -out=tfplan
+
+      - name: plan (destroy)
+        if: inputs.action == 'destroy'
+        run: terraform plan -destroy -input=false -lock-timeout=60s -out=tfplan
+
+      # apply so em push na main ou quando pedido; destroy so sob pedido explicito
+      - name: apply
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.action == 'apply' || inputs.action == 'destroy'
+        run: terraform apply -input=false -lock-timeout=60s tfplan

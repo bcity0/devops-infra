@@ -40,8 +40,8 @@
 
     - name: Grava o kubeconfig apontando para o IP do cluster
       ansible.builtin.copy:
-        content: "{{ kubeconfig_raw.content | b64decode | replace('https://127.0.0.1:6443', 'https://' ~ k3s_api_ip ~ ':6443') }}"
-        dest: "{{ playbook_dir }}/../kubeconfig"
+        content: "{{ kubeconfig_raw.content | b64decode | replace('https://127.0.0.1:6443', 'https://' ~ (kubeconfig_server | default(k3s_api_ip)) ~ ':6443') }}"
+        dest: "{{ playbook_dir }}/../{{ kubeconfig_file | default('kubeconfig') }}"
         mode: "0600"
       delegate_to: localhost
       become: false

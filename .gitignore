@@ -1,6 +1,11 @@
 .terraform/
+*.tfstate
 *.tfstate*
+crash.log
+*.tfplan
 .vagrant/
 secrets.auto.tfvars
 kubeconfig
 *.retry
+ansible/inventory/gcp.yml
+kubeconfig*
