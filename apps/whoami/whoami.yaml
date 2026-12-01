@@ -24,7 +24,7 @@ spec:
             matchLabels: { app: whoami }
       containers:
         - name: whoami
-          image: traefik/whoami:latest   # fixamos a versão depois
+          image: traefik/whoami:v1.12.0   # fixada para não violar a política do kyverno
           ports:
             - containerPort: 80
           readinessProbe:
