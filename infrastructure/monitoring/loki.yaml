@@ -62,8 +62,6 @@ spec:
       enabled: false
     test:
       enabled: false
-    minio:
-      enabled: false
     backend: { replicas: 0 }
     read: { replicas: 0 }
     write: { replicas: 0 }
@@ -74,7 +72,6 @@ spec:
     distributor: { replicas: 0 }
     compactor: { replicas: 0 }
     indexGateway: { replicas: 0 }
-    bloomCompactor: { replicas: 0 }
     bloomGateway: { replicas: 0 }
     bloomPlanner: { replicas: 0 }
     bloomBuilder: { replicas: 0 }
